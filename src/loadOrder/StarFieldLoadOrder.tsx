@@ -15,12 +15,10 @@ import {
   MOD_TYPE_DATAPATH,
   SFSE_EXE,
   TARGET_ASI_LOADER_NAME,
-  DATA_PLUGINS,
   CONSTRAINT_PLUGIN_ENABLER,
 } from "../common";
 import { download } from "../downloader";
 import {
-  walkPath,
   findModByFile,
   forceRefresh,
   requiresPluginEnabler,
@@ -30,6 +28,8 @@ import {
   deserializePluginsFile,
   resolveNativePlugins,
   resolveBlueprintPlugins,
+  getPluginFilePaths,
+  isPluginFile,
 } from "../util";
 
 import { migrateTestFiles } from "./testFileHandler";
@@ -152,17 +152,12 @@ class StarFieldLoadOrder implements types.ILoadOrderGameInfo {
 
     // TODO: merge the test file migration with the deserialized LO - having these separate is a bit messy.
 
-    // Find out which plugins are actually deployed to the data folder.
-    const fileEntries = await walkPath(path.join(dataPath, "Data"), {
-      recurse: false,
-    });
-    const plugins = fileEntries.filter((file) =>
-      DATA_PLUGINS.includes(path.extname(file.filePath)),
-    );
+    // Find out which plugins are actually in a folder the game loads them from.
+    const plugins = await getPluginFilePaths(this.mApi);
     const isInDataFolder = (plugin: string) =>
       plugins.some(
         (file) =>
-          path.basename(file.filePath).toLowerCase() === plugin.toLowerCase(),
+          path.basename(file).toLowerCase() === plugin.toLowerCase(),
       );
     const isModEnabled = (modId: string) => {
       const state = this.mApi.getState();
@@ -209,7 +204,7 @@ class StarFieldLoadOrder implements types.ILoadOrderGameInfo {
     for (const plugin of currentLO) {
       if (
         plugin.startsWith("#") &&
-        !DATA_PLUGINS.includes(path.extname(plugin.trim().slice(1)))
+        !isPluginFile(plugin.trim().slice(1))
       ) {
         // Only esm, esp, esl
         continue;
@@ -246,7 +241,7 @@ class StarFieldLoadOrder implements types.ILoadOrderGameInfo {
     }
 
     for (const plugin of plugins) {
-      const pluginName = path.basename(plugin.filePath);
+      const pluginName = path.basename(plugin);
       if (
         loadOrder.find(
           (entry) => entry.name.toLowerCase() === pluginName.toLowerCase(),
@@ -274,7 +269,7 @@ class StarFieldLoadOrder implements types.ILoadOrderGameInfo {
     for (const plugin of nativePlugins) {
       // Make sure the native plugin is deployed to the game's data folder.
       let idx = plugins.findIndex(
-        (entry) => path.basename(entry.filePath.toLowerCase()) === plugin,
+        (entry) => path.basename(entry.toLowerCase()) === plugin,
       );
       if (idx === -1) {
         continue;

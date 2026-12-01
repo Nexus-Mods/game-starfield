@@ -198,6 +198,44 @@ export async function deploy(api: types.IExtensionApi): Promise<void> {
   );
 }
 
+export const isPluginFile = (fileName: string): boolean =>
+  DATA_PLUGINS.includes(path.extname(fileName).toLowerCase());
+
+// Creations are installed into the My Games data folder, which the game loads alongside the
+//  installation's Data folder unless the folder junction merges the two.
+export const getMyGamesDataPath = (): string =>
+  path.join(util.getVortexPath("documents"), "My Games", "Starfield", "Data");
+
+/**
+ * Full paths of the plugins the game can load: the installation's Data folder first, then the
+ *  My Games data folder. A plugin present in both is taken from the installation's Data folder.
+ */
+export async function getPluginFilePaths(
+  api: types.IExtensionApi,
+): Promise<string[]> {
+  const folders = [getDataPath(api, { id: GAME_ID } as any), getMyGamesDataPath()];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const folder of folders) {
+    let contents: string[] = [];
+    try {
+      contents = await fs.readdirAsync(folder);
+    } catch (err) {
+      if (err.code !== "ENOENT") {
+        throw err;
+      }
+    }
+    for (const fileName of contents.filter(isPluginFile)) {
+      const key = fileName.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push(path.join(folder, fileName));
+      }
+    }
+  }
+  return result;
+}
+
 export async function walkPath(
   dirPath: string,
   walkOptions?: IWalkOptions,
@@ -767,9 +805,20 @@ export async function lootSort(api: types.IExtensionApi) {
       message: "Sorting plugins via LOOT...",
       id: "starfield-fblo-loot-sorting",
     });
+    // Sorting changes the order only: a plugin keeps its enabled state from plugins.txt, and a
+    //  plugin the file doesn't list yet is enabled.
+    const listed = new Map<string, boolean>();
+    for (const line of await deserializePluginsFile()) {
+      const entry = line.trim();
+      if (entry.startsWith("#")) {
+        continue;
+      }
+      const enabled = entry.startsWith("*");
+      listed.set(enabled ? entry.slice(1) : entry, enabled);
+    }
     const toLOEntry = (plugin: string): types.ILoadOrderEntry => ({
       name: plugin,
-      enabled: true,
+      enabled: listed.get(plugin.toLowerCase()) ?? true,
       id: plugin,
       data: {
         isInvalid: false,
@@ -797,18 +846,12 @@ export async function lootSort(api: types.IExtensionApi) {
       // forceRefresh(api);
     };
     if (api.ext.lootSortAsync !== undefined) {
-      const dataPath = getDataPath(api, { id: GAME_ID } as any);
-      fs.readdirAsync(dataPath)
-        .then((contents) => {
-          const pluginFilePaths = contents.reduce((accum, p) => {
-            DATA_PLUGINS.includes(path.extname(p)) &&
-              accum.push(path.join(dataPath, p));
-            return accum;
-          }, []);
+      getPluginFilePaths(api)
+        .then((pluginFilePaths) => {
           api.ext.lootSortAsync({ pluginFilePaths, onSortCallback });
         })
         .catch((err) => {
-          log("error", "Could not read data folder to sort plugins", err);
+          log("error", "Could not read the data folders to sort plugins", err);
           api.dismissNotification("starfield-fblo-loot-sorting");
           api.showErrorNotification(
             "Could not read the data folder to sort plugins.",

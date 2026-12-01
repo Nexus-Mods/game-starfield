@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [1.10.12] - 2026-12-01
+
+- Fixed "Sort via LOOT" failing with "plugin has not been loaded" when a master is in Documents\My Games\Starfield\Data
+- Fixed "Sort via LOOT" removing plugins with an upper-case extension (e.g. ".ESM") from plugins.txt
+- Fixed "Sort via LOOT" enabling plugins that were disabled
+- The Load Order page now lists plugins in Documents\My Games\Starfield\Data
+
 ## [1.10.11] - 2026-11-05
 
 - Fixed "Sort via LOOT", "View Plugins File" and "Reset Plugins File" missing from the Load Order page in Vortex 2.10.0
